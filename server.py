@@ -25,7 +25,12 @@ class Handler(BaseHTTPRequestHandler):
     if len(calls)>=20 or sum(now-t<60 for t in calls)>=3:return self.send(429,b'{}')
     calls.append(now)
    payload={'contents':[{'parts':[{'text':prompt}]}],'generationConfig':{'responseMimeType':'application/json','temperature':0.2}}
-   req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','x-goog-api-key':key})
+   models_req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',headers={'x-goog-api-key':key})
+   with urllib.request.urlopen(models_req,timeout=30) as mr: models=json.load(mr).get('models',[])
+   available=[m['name'] for m in models if 'generateContent' in m.get('supportedGenerationMethods',[]) and 'flash' in m['name'] and not any(x in m['name'] for x in ['image','audio','tts','live','robotics','preview'])]
+   model=next((m for m in available if m=='models/gemini-2.5-flash'),None) or next((m for m in available if 'flash-lite' in m),None) or next(iter(available),None)
+   if not model:return self.send(404,b'{}')
+   req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/'+model+':generateContent',data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','x-goog-api-key':key})
    with urllib.request.urlopen(req,timeout=90) as res:self.send(200,res.read())
   except urllib.error.HTTPError as e:self.send(e.code,b'{}')
   except Exception:self.send(502,b'{}')
