@@ -52,7 +52,14 @@ class Handler(BaseHTTPRequestHandler):
      if not isinstance(obj.get('notes'),list) or not isinstance(obj.get('questions'),list):raise ValueError('invalid response')
      return self.send(200,json.dumps({'candidates':[{'content':{'parts':[{'text':raw}]}}]}).encode())
     except Exception as e:
-     print('Groq request failed:',type(e).__name__,getattr(e,'code',''),flush=True)
+     code=''
+     if isinstance(e,urllib.error.HTTPError):
+      try:
+       detail=json.loads(e.read(8192)).get('error',{})
+       candidate=detail.get('code','') if isinstance(detail,dict) else ''
+       if isinstance(candidate,str) and candidate.replace('_','').isalnum():code=candidate[:80]
+      except Exception:pass
+     print('Groq request failed:',type(e).__name__,getattr(e,'code',''),code,flush=True)
      if not key:return self.send(503,b'{"error":"provider_error"}')
    payload={'contents':[{'parts':[{'text':prompt}]}],'generationConfig':{'responseMimeType':'application/json','temperature':0.2}}
    model=get_model(key)
